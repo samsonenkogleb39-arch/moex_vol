@@ -1,0 +1,13 @@
+.venv/
+.venv-ml/
+__pycache__/
+*.tmp
+.DS_Store
+# свечи биржи не публикуем, страница собирается заново при каждом запуске
+data/raw/
+data/*
+!data/*_daily.csv
+!data/key_rate.csv
+!data/mcftr.csv
+history/daily.log
+site/index.html
