@@ -6,6 +6,9 @@ on:
     - cron: "15 20 * * *"
     - cron: "30 5 * * *"
   workflow_dispatch:
+  push: # после правок кода; коммиты самого робота запуск не вызывают
+    branches: [main]
+    paths-ignore: ["data/**", "history/**", "README.md"]
 permissions:
   contents: write
   pages: write
