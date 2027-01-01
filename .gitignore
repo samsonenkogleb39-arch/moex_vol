@@ -11,3 +11,4 @@ data/*
 !data/mcftr.csv
 history/daily.log
 site/index.html
+site/data.json

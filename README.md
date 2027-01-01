@@ -13,6 +13,7 @@ Everything runs on GitHub Actions: no server and no manual steps.
 | I want to see… | Go to |
 |---|---|
 | The current forecast and position calculator | [Live site](https://samsonenkogleb39-arch.github.io/moex_vol/) |
+| The same numbers as JSON, for other websites | [`data.json`](https://samsonenkogleb39-arch.github.io/moex_vol/data.json) |
 | Every recorded forecast and its outcome | [`history/IMOEX_live.csv`](history/IMOEX_live.csv) |
 | The main model (HAR) | [`volatility/models.py`](volatility/models.py) |
 | What runs every day | [`volatility/daily.py`](volatility/daily.py) |
