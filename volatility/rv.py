@@ -1,18 +1,20 @@
-"""Дневная реализованная дисперсия из минутных свечей -> data/<тикер>_daily.csv
+"""Daily realized variance from minute candles -> data/<ticker>_daily.csv
 
-RV_t: сумма квадратов 5-минутных лог-доходностей, 10:05-18:40 МСК.
-Первые 5 минут исключены: акции открываются не одновременно, и ночной гэп
-попадает в первые минутные свечи индекса. Он сохранён в столбце gap.
+    python -m volatility.rv IMOEX
+
+RV_t is the sum of squared 5-minute log returns, 10:05-18:40 Moscow time.
+The first 5 minutes are excluded: stocks do not open simultaneously, so the overnight gap
+leaks into the first minute candles of the index. It is kept separately in the gap column.
 """
 import sys
 
 import numpy as np
 import pandas as pd
 
-import moex
+from . import moex
 
-OPEN, START, CLOSE = 600, 605, 1120  # минуты от полуночи: 10:00, 10:05, 18:40
-WEEKEND_SESSIONS = pd.Timestamp("2025-03-01")  # с этой даты сб/вс - отдельные тонкие сессии
+OPEN, START, CLOSE = 600, 605, 1120  # minutes since midnight: 10:00, 10:05, 18:40
+WEEKEND_SESSIONS = pd.Timestamp("2025-03-01")  # from this date Sat/Sun are separate, thinly traded sessions
 MIN_COVERAGE = 0.75
 
 
@@ -22,7 +24,7 @@ def daily(c):
     c = c[~((c.day >= WEEKEND_SESSIONS) & (c.day.dt.dayofweek > 4))]
     rows = []
     for day, g in c.groupby("day"):
-        # цена на конец каждой минуты; пропуски тянем вперёд внутри дня
+        # price at the end of each minute; gaps are forward-filled within the day
         p = pd.Series(g.close.values, g.m.values + 1).reindex(range(OPEN + 1, CLOSE + 1)).ffill()
         grid = p.loc[START:CLOSE:5]
         r = np.log(grid).diff().dropna()
@@ -31,13 +33,13 @@ def daily(c):
     d = pd.DataFrame(rows, columns=["day", "rv", "ret", "p_start", "p_close", "coverage", "moving"]).set_index("day")
     d["gap"] = np.log(d.p_start / d.p_close.shift())
     d["days_since_prev"] = d.index.to_series().diff().dt.days
-    # moving: доля 5-минуток, где цена менялась; в праздники индекс бывает "заморожен"
+    # moving: share of 5-minute bars in which the price changed; the index can be frozen on holidays
     d["ok"] = (d.coverage >= MIN_COVERAGE) & (d.moving >= MIN_COVERAGE)
     return d
 
 
 def index_days_only(d, days):
-    """В праздники акции иногда торгуются тонкой сессией, а индекс нет: такие дни убираем, гэп считаем через них."""
+    """Drop thin holiday sessions, when stocks trade but the index does not; the gap is measured across them."""
     d = d[d.index.isin(days)].copy()
     d["gap"] = np.log(d.p_start / d.p_close.shift())
     d["days_since_prev"] = d.index.to_series().diff().dt.days
@@ -49,7 +51,7 @@ if __name__ == "__main__":
     d = daily(moex.load(t))
     if t != "IMOEX":
         days = pd.read_csv(moex.ROOT / "data" / "IMOEX_daily.csv", index_col=0, parse_dates=True).index
-        print("праздничные сессии убраны:", [str(x.date()) for x in d.index.difference(days)])
+        print("holiday sessions dropped:", [str(x.date()) for x in d.index.difference(days)])
         d = index_days_only(d, days)
     d.to_csv(moex.ROOT / "data" / f"{t}_daily.csv")
-    print(len(d), "дней; отброшено неполных:", (~d.ok).sum())
+    print(len(d), "days; incomplete:", (~d.ok).sum())

@@ -1,0 +1,3 @@
+-r requirements.txt
+arch==9.0.0
+lightgbm==4.7.0

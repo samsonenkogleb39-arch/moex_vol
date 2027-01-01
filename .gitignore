@@ -3,7 +3,7 @@
 __pycache__/
 *.tmp
 .DS_Store
-# свечи биржи не публикуем, страница собирается заново при каждом запуске
+# raw exchange candles are not published; the page is rebuilt on every run
 data/raw/
 data/*
 !data/*_daily.csv

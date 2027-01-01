@@ -1,12 +1,15 @@
-"""HAR и HAR-X против naive и EWMA на любом тикере: .venv/bin/python compare.py SBER GAZP"""
+"""HAR and HAR-X against naive and EWMA on any ticker.
+
+    python -m volatility.compare IMOEX SBER GAZP
+"""
 import sys
 
 import numpy as np
 import pandas as pd
 
-import moex
-from baseline import TEST_START, dm, ewma, har, qlike
-from harx import features, ols, rvi_var
+from . import moex
+from .harx import features, ols, rvi_var
+from .models import TEST_START, dm, ewma, har, qlike
 
 
 def run(t):
@@ -35,7 +38,7 @@ if __name__ == "__main__":
         res.to_csv(moex.ROOT / "data" / f"{t}_forecasts.csv")
         q = losses(res)
         shock = q.index.year.isin([2020, 2022])
-        cuts = {"весь тест": slice(None), "без 2020 и 2022": ~shock, "2020 и 2022": shock, "с 2025": q.index.year >= 2025}
-        print(f"\n=== {t}: тест {len(q)} дней (DM < 0: лучше HAR)")
+        cuts = {"full test": slice(None), "excl. 2020 and 2022": ~shock, "2020 and 2022": shock, "since 2025": q.index.year >= 2025}
+        print(f"\n=== {t}: {len(q)} test days (DM < 0: better than HAR)")
         print(pd.concat({f"{n}": table(q[k]) for n, k in cuts.items()}, axis=1).to_string())
-        print("прогноз σ на след. сессию, %:", (100 * nxt ** 0.5).round(3).to_dict())
+        print("next-session σ forecast, %:", (100 * nxt ** 0.5).round(3).to_dict())

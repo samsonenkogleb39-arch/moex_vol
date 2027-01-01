@@ -1,7 +1,8 @@
-"""Загрузчик минутных свечей MOEX ISS. Кэш: data/raw/<тикер>/<YYYY-MM>.csv.gz
+"""Minute candles from the MOEX ISS API, cached in data/raw/<ticker>/<YYYY-MM>.csv.gz
 
-python3 moex.py IMOEX 2014-01-01 2026-12-30
-Корневому сертификату Минцифры доверяет только сессия этого модуля.
+    python -m volatility.moex IMOEX 2014-01-01 2026-12-30
+
+MOEX uses a certificate issued by the Russian national CA. It is trusted only by this module's session.
 """
 import sys
 import time
@@ -10,7 +11,7 @@ from pathlib import Path
 import pandas as pd
 import requests
 
-ROOT = Path(__file__).parent
+ROOT = Path(__file__).resolve().parent.parent
 CERT = ROOT / "certs" / "russian_trusted_root_ca_pem.crt"
 BASE = "https://iss.moex.com/iss/engines/"
 SECURITIES = {
@@ -19,18 +20,18 @@ SECURITIES = {
     "SBER": "stock/markets/shares/boards/TQBR/securities/SBER",
     "GAZP": "stock/markets/shares/boards/TQBR/securities/GAZP",
 }
-INTERVAL = {"RVI": 10}  # минут в свече; для остальных 1
+INTERVAL = {"RVI": 10}  # minutes per candle; 1 for everything else
 
 
 def session():
     s = requests.Session()
-    s.trust_env = False  # иначе REQUESTS_CA_BUNDLE может подменить сертификат
+    s.trust_env = False  # otherwise REQUESTS_CA_BUNDLE could override the certificate
     s.verify = str(CERT)
     return s
 
 
 def candles(s, path, start, end, interval=1):
-    """Все свечи за период; ISS отдаёт страницами до 500 строк."""
+    """All candles for a period; ISS returns pages of up to 500 rows."""
     rows, cols = [], None
     while True:
         params = {"iss.meta": "off", "interval": interval, "from": start,
@@ -61,13 +62,13 @@ def download(ticker, start, end):
     months = pd.period_range(start, end, freq="M")
     for m in months:
         f = out / f"{m}.csv.gz"
-        # пропускаем, только если файл записан уже после конца месяца (сутки запаса)
+        # skip only if the file was written after the month had ended (with a day to spare)
         if f.exists() and pd.Timestamp(f.stat().st_mtime, unit="s") > m.end_time + pd.Timedelta("1D"):
             continue
         df = candles(s, SECURITIES[ticker], str(m.start_time.date()), str(m.end_time.date()),
                      INTERVAL.get(ticker, 1))
         if m.end_time < pd.Timestamp.now() or len(df):
-            tmp = f.with_suffix(".tmp")  # пишем рядом и подменяем, чтобы обрыв не испортил кэш
+            tmp = f.with_suffix(".tmp")  # write aside, then swap, so an interrupted run cannot corrupt the cache
             df.to_csv(tmp, index=False, compression="gzip")
             tmp.replace(f)
         print(m, len(df), flush=True)

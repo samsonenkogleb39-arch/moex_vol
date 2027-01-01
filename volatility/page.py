@@ -1,21 +1,22 @@
-"""Локальная страница: прогноз, точность, калькулятор. .venv/bin/python page.py -> site/index.html
+"""Build the site: forecast, accuracy and calculator -> site/index.html
 
-Ничего не публикует. Числа берутся из history/ и data/; данные обновляет daily.py, он же вечером собирает страницу.
+    python -m volatility.page
+
+Reads history/ and data/ and fills site/template.html. The evening run (daily.py) calls it too.
 """
 import json
 
 import numpy as np
 import pandas as pd
 
-import backtest
-import moex
-from baseline import TEST_START
-from compare import losses, run
-from daily import MODELS as LIVE_MODELS
-from daily import read_history
+from . import backtest, moex
+from .compare import losses, run
+from .daily import MODELS as LIVE_MODELS
+from .daily import read_history
+from .models import TEST_START
 
-NAMES = {"IMOEX": "Индекс Мосбиржи", "SBER": "Сбер", "GAZP": "Газпром"}
-MODELS = {"har_x": "HAR-X", "har": "HAR", "naive": "Как вчера", "ewma_rv": "EWMA"}
+NAMES = {"IMOEX": "MOEX Russia Index", "SBER": "Sberbank", "GAZP": "Gazprom"}
+MODELS = {"har_x": "HAR-X", "har": "HAR", "naive": "Naive", "ewma_rv": "EWMA"}
 
 
 def r(x, n=3):
@@ -27,14 +28,14 @@ def asset(t):
     as_of, sigma = d.index[-1], 100 * nxt.har ** 0.5
     test = res.loc[TEST_START:].dropna()
     past = 100 * np.sqrt(res.har.dropna().iloc[-250:])
-    # множитель «основная сессия -> полные сутки», тот же, что в бэктесте
+    # main session -> full day factor, the same as in the backtest
     f, ret, _ = backtest.prepare(t)
     k = ret.abs().mean() * np.sqrt(np.pi / 2) / np.sqrt(f.har).mean()
     q = losses(res)
     chart = test.loc["2024":]
-    # бэктест заморожен на конце 2026: ставка и дивиденды для новых дней вечером не обновляются
+    # the backtest is frozen at the end of 2026: the key rate and dividends are not updated daily
     e, w, turn, rf = backtest.book(t, end="2026-12-29")
-    dd = {m: r(backtest.stats(e[m], rf, w[m], turn[m])["просадка %"], 0) for m in ["купил и держу", "пост. доля", "har"]}
+    dd = {m: r(backtest.stats(e[m], rf, w[m], turn[m])["max drawdown %"], 0) for m in ["buy and hold", "constant share", "har"]}
     return {
         "name": NAMES[t], "as_of": str(as_of.date()), "price": r(d.p_close.iloc[-1], 2), "sigma": r(sigma), "k": r(k, 4),
         "median": r(past.median()), "pct": r(100 * (past < sigma).mean(), 0),
@@ -61,7 +62,7 @@ def build():
     a = data["assets"]["IMOEX"]
     if last and last["as_of"] == a["as_of"]:
         if abs(last["har"] - a["sigma"]) > 0.002:
-            print(f"биржа уточнила свечи: пересчёт {a['sigma']}, записано {last['har']}; показываю записанный")
+            print(f"the exchange revised its candles: recomputed {a['sigma']}, recorded {last['har']}; showing the recorded one")
         a["sigma"] = last["har"]
     blob = json.dumps(data, ensure_ascii=False, allow_nan=False).replace("<", "\\u003c")
     html = (moex.ROOT / "site" / "template.html").read_text().replace("/*DATA*/null", blob)
@@ -76,4 +77,4 @@ if __name__ == "__main__":
     data, out = build()
     for t, a in data["assets"].items():
         print(t, {k: v for k, v in a.items() if k not in ("days", "fact", "har", "years")})
-    print(data["live"], out, f"{out.stat().st_size // 1024} КБ")
+    print(data["live"], out, f"{out.stat().st_size // 1024} KB")
